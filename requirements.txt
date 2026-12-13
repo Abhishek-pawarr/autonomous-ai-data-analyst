@@ -9,3 +9,8 @@ numpy
 python-dotenv
 pytest
 httpx
+streamlit
+plotly
+requests
+ollama
+langgraph

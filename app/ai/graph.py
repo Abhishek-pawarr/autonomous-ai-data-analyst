@@ -1,0 +1,152 @@
+from typing import TypedDict, Any
+
+from langgraph.graph import StateGraph, START, END
+
+from app.ai.llm import analyze_with_llm
+from app.ai.tools import (
+    choose_tool,
+    execute_tool,
+    calculate_top_performer
+)
+
+
+class InsightState(TypedDict):
+    question: str
+    selected_tool: str
+    data: Any
+    top_performer: Any
+    answer: str
+    error: str
+
+
+def select_tool_node(state: InsightState):
+    selected_tool = choose_tool(state["question"])
+
+    return {
+        "selected_tool": selected_tool
+    }
+
+
+def route_after_selection(state: InsightState) -> str:
+    if state["selected_tool"] in {"product", "region", "customer"}:
+        return "retrieve_data"
+
+    return "handle_unknown"
+
+def route_after_retrieval(state: InsightState) -> str:
+    if state["error"]:
+        return "handle_retrieval_error"
+
+    return "analyze_data"
+
+
+def handle_unknown_node(state: InsightState):
+    return {
+        "answer": (
+            "I can currently answer questions about products, "
+            "regions, and customers. Please rephrase your question."
+        )
+    }
+
+
+def handle_retrieval_error_node(state: InsightState):
+    return {
+        "answer": (
+            "I couldn't retrieve the business data because "
+            "a database error occurred. Please try again."
+        )
+    }
+
+
+def retrieve_data_node(state: InsightState):
+    selected_tool = state["selected_tool"]
+
+    try:
+        data = execute_tool(selected_tool)
+
+        if isinstance(data, dict) and "error" in data:
+            return {
+                "data": [],
+                "top_performer": {},
+                "error": data["error"]
+            }
+
+        top_performer = calculate_top_performer(data)
+
+        return {
+            "data": data,
+            "top_performer": top_performer,
+            "error": ""
+        }
+
+    except Exception as e:
+        return {
+            "data": [],
+            "top_performer": {},
+            "error": str(e)
+        }
+
+
+def analyze_data_node(state: InsightState):
+    question = state["question"]
+
+    analysis_data = {
+        "records": state["data"],
+        "verified_top_performer": state["top_performer"]
+    }
+
+    answer = analyze_with_llm(question, analysis_data)
+
+    return {"answer": answer}
+
+def build_insight_graph():
+    # Create the graph
+    workflow = StateGraph(InsightState)
+
+    # Register the nodes
+    workflow.add_node("select_tool", select_tool_node)
+    workflow.add_node("retrieve_data", retrieve_data_node)
+    workflow.add_node("analyze_data", analyze_data_node)
+    workflow.add_node("handle_unknown", handle_unknown_node)
+    workflow.add_node("handle_retrieval_error", handle_retrieval_error_node)
+
+    # Connect the nodes
+    workflow.add_edge(START, "select_tool")
+    workflow.add_conditional_edges(
+    "select_tool",
+    route_after_selection,
+    {
+        "retrieve_data": "retrieve_data",
+        "handle_unknown": "handle_unknown"
+    }
+    )
+    workflow.add_edge("handle_unknown", END)
+    workflow.add_conditional_edges(
+    "retrieve_data",
+    route_after_retrieval,
+    {
+        "analyze_data": "analyze_data",
+        "handle_retrieval_error": "handle_retrieval_error"
+    }
+    )
+    workflow.add_edge("handle_retrieval_error", END)
+    workflow.add_edge("analyze_data", END)
+
+    # Compile the graph
+    return workflow.compile()
+
+def ask_with_graph(question: str) -> str:
+    graph = build_insight_graph()
+
+    initial_state = {
+        "question": question,
+        "selected_tool": "",
+        "data": [],
+        "top_performer": {},
+        "answer": "",
+        "error": ""
+    }
+
+    result = graph.invoke(initial_state)
+
+    return result["answer"]
