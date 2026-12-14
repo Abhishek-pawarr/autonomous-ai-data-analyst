@@ -2,10 +2,15 @@
 import ollama
 import json
 
+# Connect explicitly to the local Ollama server.
+client = ollama.Client(host="http://127.0.0.1:11434")
+
+MODEL_NAME = "qwen2.5:3b"
+
 
 def ask_llm(question: str) -> str:
-    response = ollama.chat(
-        model="qwen2.5:3b",
+    response = client.chat(
+        model=MODEL_NAME,
         messages=[
             {
                 "role": "user",
@@ -29,7 +34,7 @@ def analyze_with_llm(question: str, data) -> str:
 
     Instructions:
     1. Use only the business data provided below.
-    2. All monetary values are in EUR (€), never USD ($).
+    2. Olist monetary values are in Brazilian real (BRL), not EUR.
     3. Report numerical values exactly as provided.
     4. Do not invent totals, percentages, or calculations.
     5. Do not change or estimate database values.
@@ -44,10 +49,12 @@ def analyze_with_llm(question: str, data) -> str:
        clearly and include the supporting figures.
     10. Keep the answer concise and factual.
     11. If information is insufficient, explicitly say so.
+    12. Preserve the exact order of ranked records provided.
+    13. Never reorder, remove, duplicate, or invent customer records.
     """
 
-    response = ollama.chat(
-        model="qwen2.5:3b",
+    response = client.chat(
+        model=MODEL_NAME,
         messages=[
             {
                 "role": "user",

@@ -28,7 +28,14 @@ def select_tool_node(state: InsightState):
 
 
 def route_after_selection(state: InsightState) -> str:
-    if state["selected_tool"] in {"product", "region", "customer"}:
+    supported_tools = {
+    "product", "region", "customer",
+    "category", "state", "delivery",
+    "delivery_state", "top_customers",
+    "purchase_frequency", "repeat_customers"
+}
+
+    if state["selected_tool"] in supported_tools:
         return "retrieve_data"
 
     return "handle_unknown"
@@ -87,17 +94,53 @@ def retrieve_data_node(state: InsightState):
         }
 
 
+
+
+
 def analyze_data_node(state: InsightState):
     question = state["question"]
+    selected_tool = state["selected_tool"]
+    data = state["data"]
+    top_performer = state["top_performer"]
 
-    analysis_data = {
-        "records": state["data"],
-        "verified_top_performer": state["top_performer"]
-    }
+    # Revenue-ranking questions
+    if selected_tool in {
+        "category", "state", "product", "region"
+    }:
+        if not top_performer:
+            return {
+                "answer": (
+                    "I could not identify a highest-revenue result."
+                )
+            }
+
+        analysis_data = {
+            "verified_result": top_performer
+        }
+
+    # Repeat-customer summary
+    elif selected_tool == "repeat_customers":
+        analysis_data = {
+            "verified_result": data
+        }
+
+    # Top 10 customers: preserve the SQL ranking.
+    elif selected_tool == "top_customers":
+        analysis_data = {
+            "verified_customer_ranking": data
+        }
+
+    # Other analytics
+    else:
+        analysis_data = {
+            "records": data
+        }
 
     answer = analyze_with_llm(question, analysis_data)
 
     return {"answer": answer}
+
+
 
 def build_insight_graph():
     # Create the graph

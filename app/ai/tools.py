@@ -4,6 +4,21 @@ from app.services.analytics import (
     get_revenue_by_customer
 )
 
+from app.services.olist_analytics import (
+    get_revenue_by_category,
+    get_revenue_by_state,
+    get_delivery_performance,
+    get_delivery_performance_by_state,
+    get_top_customers,
+    get_customer_purchase_frequency,
+    get_repeat_customer_count
+)
+
+
+
+# --------------------------------------------------
+# Original sample database tools
+# --------------------------------------------------
 
 def get_product_revenue():
     return get_revenue_by_product()
@@ -16,45 +31,179 @@ def get_region_revenue():
 def get_customer_revenue():
     return get_revenue_by_customer()
 
+def get_repeat_customer_metrics():
+    return get_repeat_customer_count()
+
+
+# --------------------------------------------------
+# Olist database tools
+# --------------------------------------------------
+
+def get_category_revenue():
+    return get_revenue_by_category()
+
+
+def get_state_revenue():
+    return get_revenue_by_state()
+
+
+def get_delivery_metrics():
+    return get_delivery_performance()
+
+
+def get_state_delivery_metrics():
+    return get_delivery_performance_by_state()
+
+
+def get_top_customer_metrics():
+    return get_top_customers()
+
+
+def get_purchase_frequency_metrics():
+    return get_customer_purchase_frequency()
+
+
+# --------------------------------------------------
+# Tool selection
+# --------------------------------------------------
+
+
 def choose_tool(question: str) -> str:
     question = question.lower()
 
-    if any(word in question for word in ["product", "products", "laptop", "mouse"]):
+    # Delivery analytics must be checked before general state routing.
+    if any(word in question for word in [
+        "delivery",
+        "deliveries",
+        "delivered",
+        "late delivery",
+        "late deliveries",
+        "shipping",
+        "on-time",
+        "on time"
+    ]):
+        if any(word in question for word in [
+            "state",
+            "states",
+            "region",
+            "location",
+            "where"
+        ]):
+            return "delivery_state"
+
+        return "delivery"
+
+    # Repeat-purchase questions
+    if "repeat" in question or "repeat purchase" in question:
+        return "repeat_customers"
+
+    # Customer purchase frequency
+    if any(word in question for word in [
+        "repeat purchase",
+        "repeat customer",
+        "purchase frequency",
+        "retention",
+        "returning customer"
+    ]):
+        return "purchase_frequency"
+
+    # Top customers
+    if any(phrase in question for phrase in [
+        "top customer",
+        "top customers",
+        "top 10",
+        "highest spending customer",
+        "highest revenue customer",
+        "best customer"
+    ]):
+        return "top_customers"
+
+    # Product category analytics
+    if any(word in question for word in [
+        "category",
+        "categories",
+        "health",
+        "beauty"
+    ]):
+        return "category"
+
+    # Geographic revenue analytics
+    if any(word in question for word in [
+        "state",
+        "states",
+        "brazilian state"
+    ]):
+        return "state"
+
+    # Original sample database tools
+    if any(word in question for word in [
+        "product",
+        "products",
+        "laptop",
+        "mouse"
+    ]):
         return "product"
 
-    elif any(word in question for word in ["region", "regions", "location"]):
+    if any(word in question for word in [
+        "region",
+        "regions",
+        "location"
+    ]):
         return "region"
 
-    elif any(word in question for word in ["customer", "customers", "buyer"]):
+    if any(word in question for word in [
+        "customer",
+        "customers",
+        "buyer"
+    ]):
         return "customer"
 
-    else:
-        return "unknown"
+    return "unknown"
 
+
+
+# --------------------------------------------------
+# Tool execution
+# --------------------------------------------------
 
 def execute_tool(tool_name: str):
-    if tool_name == "product":
-        return get_product_revenue()
 
-    elif tool_name == "region":
-        return get_region_revenue()
+    tools = {
+        "product": get_product_revenue,
+        "region": get_region_revenue,
+        "customer": get_customer_revenue,
+        "category": get_category_revenue,
+        "state": get_state_revenue,
+        "delivery": get_delivery_metrics,
+        "delivery_state": get_state_delivery_metrics,
+        "top_customers": get_top_customer_metrics,
+        "purchase_frequency": get_purchase_frequency_metrics,
+        "repeat_customers": get_repeat_customer_metrics
+    }
 
-    elif tool_name == "customer":
-        return get_customer_revenue()
+    selected_function = tools.get(tool_name)
 
-    else:
+    if selected_function is None:
         return {"error": "Unknown tool"}
 
+    return selected_function()
 
+# --------------------------------------------------
+# Top performer calculation
+# --------------------------------------------------
 
 
 def calculate_top_performer(data: list) -> dict:
     """
     Find the highest-revenue entry using Python.
+    Only applies to analytics returning lists of revenue records.
     """
 
-    if not data:
+    if not isinstance(data, list) or not data:
         return {"error": "No business data available"}
+
+    if "total_revenue" not in data[0]:
+        return {}
 
     top_entry = max(
         data,
@@ -66,6 +215,9 @@ def calculate_top_performer(data: list) -> dict:
         or top_entry.get("product")
         or top_entry.get("region")
         or top_entry.get("customer")
+        or top_entry.get("category")
+        or top_entry.get("state")
+        or top_entry.get("customer_id")
     )
 
     return {
