@@ -5,10 +5,11 @@ from app.database.olist_connection import olist_engine
 
 
 def get_revenue_by_category():
+    
     """
     Calculate product revenue by English product category.
 
-    Excludes cancelled and unavailable orders.
+    Includes delivered orders only.
     Revenue is calculated from order item prices,
     excluding freight charges.
     """
@@ -44,10 +45,7 @@ def get_revenue_by_category():
             ON products.product_category_name =
                translation.product_category_name
 
-        WHERE orders.order_status NOT IN (
-            'canceled',
-            'unavailable'
-        )
+      WHERE orders.order_status = 'delivered'
 
         GROUP BY category
         ORDER BY total_revenue DESC
@@ -71,9 +69,10 @@ def get_revenue_by_state():
     """
     Calculate product revenue by customer state.
 
-    Excludes cancelled and unavailable orders.
+    Includes delivered orders only.
     Revenue excludes freight charges.
     """
+
 
     query = text("""
         SELECT
@@ -90,11 +89,8 @@ def get_revenue_by_state():
         JOIN customers
             ON orders.customer_id = customers.customer_id
 
-        WHERE orders.order_status NOT IN (
-            'canceled',
-            'unavailable'
-        )
-
+        WHERE orders.order_status = 'delivered'
+        
         GROUP BY customers.customer_state
         ORDER BY total_revenue DESC
     """)
@@ -118,6 +114,9 @@ def get_delivery_performance():
 
     Only includes delivered orders with valid purchase,
     delivery, and estimated delivery timestamps.
+
+    An order is late if its delivery calendar date
+    is after its estimated delivery calendar date.
     """
 
     query = text("""
@@ -137,13 +136,14 @@ def get_delivery_performance():
             ) AS avg_delivery_days,
 
             COUNT(*) FILTER (
-                WHERE order_delivered_customer_date::timestamp
-                    > order_estimated_delivery_date::timestamp
+                WHERE order_delivered_customer_date::date
+                    > order_estimated_delivery_date::date
+                
             ) AS late_orders,
 
             COUNT(*) FILTER (
-                WHERE order_delivered_customer_date::timestamp
-                    <= order_estimated_delivery_date::timestamp
+                WHERE order_delivered_customer_date::date
+                    <= order_estimated_delivery_date::date
             ) AS on_time_orders
 
         FROM orders
@@ -171,12 +171,16 @@ def get_delivery_performance():
     }
 
 
+
 def get_delivery_performance_by_state():
     """
     Calculate delivery performance by customer state.
 
-    Only includes delivered orders with valid delivery
-    and estimated delivery timestamps.
+    Only includes delivered orders with valid purchase,
+    delivery, and estimated delivery timestamps.
+
+    An order is late if its delivery calendar date
+    is after its estimated delivery calendar date.
     """
 
     query = text("""
@@ -186,13 +190,13 @@ def get_delivery_performance_by_state():
             COUNT(*) AS delivered_orders,
 
             COUNT(*) FILTER (
-                WHERE orders.order_delivered_customer_date::timestamp
-                    > orders.order_estimated_delivery_date::timestamp
+                WHERE orders.order_delivered_customer_date::date
+                    > orders.order_estimated_delivery_date::date
             ) AS late_orders,
 
             COUNT(*) FILTER (
-                WHERE orders.order_delivered_customer_date::timestamp
-                    <= orders.order_estimated_delivery_date::timestamp
+                WHERE orders.order_delivered_customer_date::date
+                    <= orders.order_estimated_delivery_date::date
             ) AS on_time_orders
 
         FROM orders
@@ -201,15 +205,19 @@ def get_delivery_performance_by_state():
             ON orders.customer_id = customers.customer_id
 
         WHERE orders.order_status = 'delivered'
+          AND orders.order_purchase_timestamp IS NOT NULL
           AND orders.order_delivered_customer_date IS NOT NULL
           AND orders.order_estimated_delivery_date IS NOT NULL
 
         GROUP BY customers.customer_state
+
         ORDER BY
-            (COUNT(*) FILTER (
-                WHERE orders.order_delivered_customer_date::timestamp
-                    > orders.order_estimated_delivery_date::timestamp
-            )::numeric / NULLIF(COUNT(*), 0)) DESC
+            (
+                COUNT(*) FILTER (
+                    WHERE orders.order_delivered_customer_date::date
+                        > orders.order_estimated_delivery_date::date
+                )::numeric / NULLIF(COUNT(*), 0)
+            ) DESC
     """)
 
     with olist_engine.connect() as connection:
@@ -235,9 +243,9 @@ def get_top_customers(limit=10):
     Return top customers ranked by total product revenue.
 
     Uses customer_unique_id to identify actual customers.
-    Excludes cancelled and unavailable orders.
+    Includes delivered orders only.
+    Revenue excludes freight charges.
     """
-
     query = text("""
         SELECT
             customers.customer_unique_id AS customer_id,

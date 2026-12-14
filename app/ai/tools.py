@@ -68,11 +68,19 @@ def get_purchase_frequency_metrics():
 # --------------------------------------------------
 
 
-def choose_tool(question: str) -> str:
-    question = question.lower()
 
-    # Delivery analytics must be checked before general state routing.
-    if any(word in question for word in [
+def choose_tool(question: str) -> str:
+    """
+    Select an analytics tool using ordered keyword rules.
+
+    This is deterministic rule-based routing, not autonomous
+    LLM tool selection.
+    """
+
+    question = question.lower().strip()
+
+    # Delivery analytics
+    delivery_keywords = [
         "delivery",
         "deliveries",
         "delivered",
@@ -81,29 +89,37 @@ def choose_tool(question: str) -> str:
         "shipping",
         "on-time",
         "on time"
-    ]):
+    ]
+
+    if any(word in question for word in delivery_keywords):
         if any(word in question for word in [
-            "state",
-            "states",
-            "region",
-            "location",
-            "where"
+            "state", "states", "region", "location", "where"
         ]):
             return "delivery_state"
 
         return "delivery"
 
-    # Repeat-purchase questions
-    if "repeat" in question or "repeat purchase" in question:
+    # Repeat-customer analytics
+    if any(phrase in question for phrase in [
+        "repeat purchase",
+        "repeat purchases",
+        "repeat customer",
+        "repeat customers",
+        "returning customer",
+        "returning customers",
+        "purchased more than once",
+        "purchase more than once",
+        "bought more than once"
+    ]):
         return "repeat_customers"
 
-    # Customer purchase frequency
-    if any(word in question for word in [
-        "repeat purchase",
-        "repeat customer",
+    # Customer purchase frequency distribution
+    if any(phrase in question for phrase in [
         "purchase frequency",
-        "retention",
-        "returning customer"
+        "order frequency",
+        "orders per customer",
+        "how many orders per customer",
+        "customer frequency distribution"
     ]):
         return "purchase_frequency"
 
@@ -114,47 +130,36 @@ def choose_tool(question: str) -> str:
         "top 10",
         "highest spending customer",
         "highest revenue customer",
-        "best customer"
+        "best customer",
+        "highest spending customers"
     ]):
         return "top_customers"
 
     # Product category analytics
     if any(word in question for word in [
-        "category",
-        "categories",
-        "health",
-        "beauty"
+        "category", "categories", "health", "beauty"
     ]):
         return "category"
 
     # Geographic revenue analytics
     if any(word in question for word in [
-        "state",
-        "states",
-        "brazilian state"
+        "state", "states", "brazilian state"
     ]):
         return "state"
 
     # Original sample database tools
     if any(word in question for word in [
-        "product",
-        "products",
-        "laptop",
-        "mouse"
+        "product", "products", "laptop", "mouse"
     ]):
         return "product"
 
     if any(word in question for word in [
-        "region",
-        "regions",
-        "location"
+        "region", "regions", "location"
     ]):
         return "region"
 
     if any(word in question for word in [
-        "customer",
-        "customers",
-        "buyer"
+        "customer", "customers", "buyer"
     ]):
         return "customer"
 

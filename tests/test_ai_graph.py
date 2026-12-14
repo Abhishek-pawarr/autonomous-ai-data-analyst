@@ -4,6 +4,7 @@ from unittest.mock import patch
 from app.ai.graph import ask_with_graph
 
 
+
 @patch("app.ai.graph.analyze_with_llm")
 @patch("app.ai.graph.execute_tool")
 def test_product_question(mock_execute, mock_llm):
@@ -12,15 +13,14 @@ def test_product_question(mock_execute, mock_llm):
         {"product": "Monitor", "total_revenue": 300.0}
     ]
 
-    mock_llm.return_value = "Laptop generates the highest revenue."
-
     answer = ask_with_graph(
         "Which product generates the highest revenue?"
     )
 
     assert "Laptop" in answer
+    assert "R$2,400.00" in answer
     mock_execute.assert_called_once_with("product")
-    mock_llm.assert_called_once()
+    mock_llm.assert_not_called()
 
 
 @patch("app.ai.graph.analyze_with_llm")

@@ -97,40 +97,77 @@ def retrieve_data_node(state: InsightState):
 
 
 
+
 def analyze_data_node(state: InsightState):
     question = state["question"]
     selected_tool = state["selected_tool"]
     data = state["data"]
     top_performer = state["top_performer"]
 
-    # Revenue-ranking questions
+    # 1. Revenue rankings: format verified Python results.
     if selected_tool in {
         "category", "state", "product", "region"
     }:
         if not top_performer:
             return {
-                "answer": (
-                    "I could not identify a highest-revenue result."
-                )
+                "answer": "I could not identify a highest-revenue result."
             }
 
-        analysis_data = {
-            "verified_result": top_performer
-        }
+        name = top_performer["name"]
+        revenue = top_performer["total_revenue"]
 
-    # Repeat-customer summary
+        answer = (
+            f"The highest-revenue result is {name}, "
+            f"with product revenue of R${revenue:,.2f} BRL."
+        )
+
+        return {"answer": answer}
+
+    # 2. Repeat-customer summary.
     elif selected_tool == "repeat_customers":
-        analysis_data = {
-            "verified_result": data
-        }
+        total = data["total_customers"]
+        repeat = data["repeat_customers"]
+        one_time = data["one_time_customers"]
 
-    # Top 10 customers: preserve the SQL ranking.
+        repeat_percentage = (
+            repeat / total * 100 if total else 0
+        )
+
+        answer = (
+            f"Out of {total:,} customers, "
+            f"{repeat:,} made repeat purchases and "
+            f"{one_time:,} made only one purchase. "
+            f"The repeat-customer rate is "
+            f"{repeat_percentage:.2f}%."
+        )
+
+        return {"answer": answer}
+
+    # 3. Overall delivery performance.
+    elif selected_tool == "delivery":
+        total = data["total_delivered_orders"]
+        late = data["late_orders"]
+        on_time = data["on_time_orders"]
+        average_days = data["avg_delivery_days"]
+        late_percentage = data["late_delivery_percentage"]
+
+        answer = (
+            f"Among {total:,} delivered orders with valid dates, "
+            f"{on_time:,} were delivered on time and "
+            f"{late:,} were late. "
+            f"The late-delivery rate was {late_percentage:.2f}%. "
+            f"Average delivery time was {average_days:.2f} days."
+        )
+
+        return {"answer": answer}
+
+    # 4. Top customers: preserve database ranking.
     elif selected_tool == "top_customers":
         analysis_data = {
             "verified_customer_ranking": data
         }
 
-    # Other analytics
+    # 5. Other analytics: use the LLM for explanations.
     else:
         analysis_data = {
             "records": data
@@ -139,7 +176,6 @@ def analyze_data_node(state: InsightState):
     answer = analyze_with_llm(question, analysis_data)
 
     return {"answer": answer}
-
 
 
 def build_insight_graph():
